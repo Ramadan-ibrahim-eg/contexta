@@ -44,13 +44,19 @@ export const SCRIPT = `const T = {
     e_username_taken: "This name is taken. Try another.",
     e_not_member: "This account is not active.", e_signed_out: "Please sign in again.", e_unavailable: "Service unavailable. Try again.",
     e_not_found: "Not found.", e_internal: "Something went wrong. Try again.", e_forbidden: "Not allowed.",
+    import_file: "Import a file",
+    import_hint: "Any text file up to 100 KB (txt, md, json, yaml, csv …). It becomes notes in this context and counts toward your storage.",
+    import_done: "Imported", with_names: "with names",
+    e_file_too_large: "The file is over 100 KB.", e_not_text: "That file does not look like text.",
+    e_empty_file: "The file is empty.", e_import_too_many: "Too many notes in one file (max 200).",
   },
 };
 
 const t = (k) => T.en[k] ?? k;
 const PIN_UI = ${PIN_UI}; // the PIN box is hidden while this is false (see config.js); its code below is kept
 const app = document.getElementById("app");
-const state = { unote: null, pins: {}, suspended: false, me: null, current: null, entries: [], editing: null, link: null, linkLegacy: false, msg: "", style: "standard", format: "txt" };
+const VALUE_MARK = "\\u2063"; // generated names of imported value-only notes (see the server's parse.js)
+const state = { unote: null, imsg: null, pins: {}, suspended: false, me: null, current: null, entries: [], editing: null, link: null, linkLegacy: false, msg: "", style: "standard", format: "txt" };
 
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -226,15 +232,16 @@ function pinBox(c) {
 }
 
 function entryRow(c, e) {
+  const plain = e.name.startsWith(VALUE_MARK); // an imported value-only note: there is no key to show
   if (state.editing === e.name) {
     const v = el("textarea", { dir: "auto" }, e.value);
-    return el("div", { class: "entry" }, el("strong", {}, e.name), v,
+    return el("div", { class: "entry" }, !plain && el("strong", {}, e.name), v,
       el("div", { class: "row" },
         el("button", { class: "primary", onclick: async () => { if (await act({ op: "entry.set", context: c.id, name: e.name, value: v.value })) { state.editing = null; load(); } } }, t("save")),
         el("button", { onclick: () => { state.editing = null; render(); } }, t("cancel"))));
   }
   return el("div", { class: "entry" },
-    el("div", { class: "row" }, el("strong", { class: "grow" }, e.name), el("span", { class: "muted small" }, fmt(e.size))),
+    el("div", { class: "row" }, plain ? el("span", { class: "grow" }) : el("strong", { class: "grow" }, e.name), el("span", { class: "muted small" }, fmt(e.size))),
     el("pre", { dir: "auto" }, e.value),
     el("div", { class: "row" },
       el("button", { onclick: () => { state.editing = e.name; render(); } }, t("edit")),
@@ -246,6 +253,24 @@ function contextPanel() {
   if (!c) return null;
   const n = el("input", { maxlength: 128, "aria-label": t("name") });
   const v = el("textarea", { "aria-label": t("value"), dir: "auto" });
+  const importNote = state.imsg && el("p", { class: "small " + (state.imsg.kind === "error" ? "error" : "good"), role: "status" }, state.imsg.text);
+  // Reads the chosen file, checks it is text within the 100 KB limit, sends it as base64.
+  const importFile = async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    const fail = (text) => { state.imsg = { kind: "error", text }; render(); };
+    if (f.size > 100 * 1024) return fail(t("e_file_too_large"));
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (bytes.includes(0)) return fail(t("e_not_text"));
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    state.imsg = null;
+    const d = await act({ op: "context.import", context: c.id, data: btoa(bin) });
+    if (d) {
+      state.imsg = { kind: "good", text: t("import_done") + " " + d.imported + " " + t("entries") + (d.named ? " (" + d.named + " " + t("with_names") + ")" : "") + "." };
+      await load();
+    }
+  };
   return el("div", { class: "card" },
     el("h1", {}, c.name || "—"),
     el("p", { class: "muted small" }, t("ctx_guidance")),
@@ -263,7 +288,12 @@ function contextPanel() {
       el("p", {}, el("button", { class: "primary", onclick: async () => {
         if (!n.value.trim()) return;
         if (await act({ op: "entry.set", context: c.id, name: n.value.trim(), value: v.value })) load();
-      } }, t("add")))));
+      } }, t("add"))),
+    el("div", { class: "entry" },
+      el("label", { for: "import-file" }, t("import_file")),
+      el("input", { type: "file", id: "import-file", "aria-label": t("import_file"), onchange: importFile }),
+      el("p", { class: "muted small" }, t("import_hint")),
+      importNote)));
 }
 
 // One card at the bottom of the page: every step, what happens at each one, and how to use name/value notes well.
@@ -279,13 +309,14 @@ function guideCard() {
     ...sec("2. Step by step",
       "Pick your name first: it is the public part of your links. Then create a context with New context and give it a name you will recognise, such as Work or Personal.",
       "Add notes with Name and Value, then Add. You can Edit or Delete any note later. Changes are saved at once.",
+      "Or import a text file (up to 100 KB): it becomes notes, name and value when the file has them, plain separated values when it does not. The imported text counts toward your 500 KB.",
       "Copy the text from the box under Your private link. Paste it as the first message to the model, then ask your question.",
       "If you update a note, the link stays the same. The model reads the current notes each time it opens the link, so you do not paste a new link."),
     ...sec("3. Writing good notes",
       "One topic per note. A note called Writing style is better than one big note that holds everything.",
       "Short, clear names that say what the value is: Role, Language, Project, Tone, Do not use. Names can be up to 128 bytes.",
       "Short, direct values. Write what you want the model to know, in plain sentences. Lists are fine.",
-      "Keep each value small: the limit is 100 KB for one value and 500 KB for all your contexts together. Notes are text only, no files.",
+      "Keep each value small: the limit is 100 KB for one value and 500 KB for all your contexts together.",
       "Do not store passwords, card numbers, ID numbers or anything you would not paste into a chat. Anyone who has the link can read the notes."),
     ...sec("4. Your links",
       "A personal link is your name, a format and a key: …/your-name/txt/your-key. The format is txt (plain text), md (Markdown), yaml or json. The key is the secret part; anyone with the full link can read the context.",

@@ -50,6 +50,10 @@ const err = (status, code, asJson, url, dropLast) => {
     : reply(status, message + "\n", "text/plain; charset=utf-8");
 };
 
+// Generated names of imported value-only notes (see parse.js): shown as bare values, never as keys.
+const VALUE_MARK = "\u2063";
+const isPlain = (r) => typeof r.name === "string" && r.name.startsWith(VALUE_MARK);
+
 const REASONS = {
   not_found: [404, "not_found"],
   // PIN problems are answered with 200 and an instruction: some model fetchers treat 4xx as "blocked"
@@ -116,25 +120,36 @@ function keyPage(origin, username, format, site) {
 
 function serveEntries(list, format) {
   const text = (body) => reply(200, body, "text/plain; charset=utf-8");
+  const named = list.filter((r) => !isPlain(r));
+  const plain = list.filter(isPlain);
   if (format === "json") {
     const entries = {};
-    for (const r of list) entries[r.name] = r.value;
-    return reply(200, JSON.stringify({ entries }), "application/json; charset=utf-8");
+    for (const r of named) entries[r.name] = r.value;
+    // Value-only notes are a separate list, so no made-up keys ever appear.
+    const body = plain.length ? { entries, values: plain.map((r) => r.value) } : { entries };
+    return reply(200, JSON.stringify(body), "application/json; charset=utf-8");
   }
   if (format === "md") {
-    // Markdown: one heading per entry.
+    // Markdown: one heading per named entry; value-only notes are plain paragraphs.
     const parts = ["# Context"];
-    for (const r of list) parts.push("", "## " + String(r.name).replace(/\s+/g, " "), "", r.value);
+    for (const r of named) parts.push("", "## " + String(r.name).replace(/\s+/g, " "), "", r.value);
+    for (const r of plain) parts.push("", r.value);
     return text(parts.join("\n") + "\n");
   }
   if (format === "yaml") {
     // YAML: JSON strings are valid YAML double-quoted scalars, so every name and value is quoted safely.
-    const parts = [list.length ? "entries:" : "entries: {}"];
-    for (const r of list) parts.push("  " + JSON.stringify(r.name) + ": " + JSON.stringify(r.value));
+    const parts = [named.length ? "entries:" : "entries: {}"];
+    for (const r of named) parts.push("  " + JSON.stringify(r.name) + ": " + JSON.stringify(r.value));
+    if (plain.length) {
+      parts.push("values:");
+      for (const r of plain) parts.push("  - " + JSON.stringify(r.value));
+    }
     return text(parts.join("\n") + "\n");
   }
+  // txt: "name: value" for named entries, the bare value for value-only ones.
   const lines = [];
-  for (const r of list) lines.push(`${r.name}: ${r.value}`);
+  for (const r of named) lines.push(`${r.name}: ${r.value}`);
+  for (const r of plain) lines.push(r.value);
   return text(lines.join("\n") + "\n");
 }
 

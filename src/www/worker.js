@@ -83,9 +83,11 @@ export default {
         if (path === "/api/do" && request.method === "POST") {
           if (!sameOriginJson(request, url.origin)) return json(403, { ok: false, error: "forbidden" });
           const raw = await request.text();
-          if (raw.length > 110000) return json(413, { ok: false, error: "value_too_large" });
+          // A file import is the largest request the page can make: base64 of 100 KB plus the wrapper.
+          if (raw.length > 140000) return json(413, { ok: false, error: "file_too_large" });
           let body;
           try { body = JSON.parse(raw); } catch { return json(400, { ok: false, error: "bad_request" }); }
+          if (body && body.op !== "context.import" && raw.length > 110000) return json(413, { ok: false, error: "value_too_large" });
           return forward(env, member, body);
         }
       }

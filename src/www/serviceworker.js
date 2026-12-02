@@ -1,6 +1,6 @@
 // Service worker, served at /sw.js (root scope). It only keeps the app shell for offline use.
 // It never touches /api, /auth, context links or anything else: only the files listed in SHELL.
-export const SERVICE_WORKER = `const CACHE = "contexta-shell-v3";
+export const SERVICE_WORKER = `const CACHE = "contexta-shell-v5";
 const SHELL = ["/", "/app.js", "/app.css", "/common.js", "/theme.js", "/logo.jpg", "/manifest.webmanifest", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {

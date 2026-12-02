@@ -10,6 +10,7 @@ const FIELDS = {
   "context.duplicate": ["context"],
   "context.pin": ["context", "pin"],
   "context.delete": ["context"],
+  "context.import": ["context", "data"],
   "entry.set": ["context", "name", "value"],
   "entry.delete": ["context", "name"],
 };

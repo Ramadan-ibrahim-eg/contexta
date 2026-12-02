@@ -1,4 +1,5 @@
 import { LIMITS } from "./limits.js";
+import { parseImport, VALUE_MARK } from "./parse.js";
 import { byteLen, hmacB64u, randomHex, randomToken, sha256Hex } from "./util.js";
 
 const MEMBER_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -208,6 +209,7 @@ const OPS = {
     const member = memberId(b.member);
     const context = contextId(b.context);
     const name = entryName(b.name);
+    if (name.startsWith(VALUE_MARK)) throw bad(); // the mark is reserved for imported value-only notes
     const value = str(b.value);
     const valueBytes = byteLen(value);
     if (valueBytes > LIMITS.VALUE_MAX_BYTES) throw new Fail(413, "value_too_large");
@@ -231,6 +233,75 @@ const OPS = {
       throw (await owns(db, member, context)) ? new Fail(409, "quota_exceeded") : new Fail(404, "not_found");
     }
     return {};
+  },
+
+  // Turns an uploaded text file into entries of one of the member's contexts. The file arrives as
+  // base64 ("data"), is parsed into name/value notes as far as its shape allows, and anything that
+  // is not name/value becomes separated values without names (see parse.js). Every byte of it
+  // counts toward the member's quota, checked inside the same guarded statements that write it.
+  async "context.import"(env, b, now) {
+    const db = env.DB;
+    const member = memberId(b.member);
+    const context = contextId(b.context);
+    const data = str(b.data);
+    if (data.length > LIMITS.IMPORT_B64_MAX) throw new Fail(413, "file_too_large");
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw bad();
+    let bytes;
+    try {
+      bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    } catch {
+      throw bad();
+    }
+    if (bytes.length === 0) throw new Fail(400, "empty_file");
+    if (bytes.length > LIMITS.IMPORT_MAX_BYTES) throw new Fail(413, "file_too_large");
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw new Fail(400, "not_text");
+    }
+    const parsed = parseImport(text);
+    if (parsed.error) throw new Fail(parsed.error === "value_too_large" ? 413 : 400, parsed.error);
+    await requireActiveMember(db, member);
+    // Value-only notes get generated invisible names: unique per import, sortable in file order.
+    const batch = now.toString(36) + randomHex(2);
+    let plain = 0;
+    const rows = parsed.entries.map((e) => {
+      const name = e.name === null ? `${VALUE_MARK}${batch}.${String(++plain).padStart(4, "0")}` : e.name;
+      return [context, name, e.value, byteLen(name) + byteLen(e.value), now];
+    });
+    const named = rows.length - plain;
+    const total = rows.reduce((sum, r) => sum + r[3], 0);
+    // Chunks of 18 keep every statement under D1's 100 bound parameters (5 per row plus the
+    // guard's 7); one batch makes the import all-or-nothing. The guard counts the member's other
+    // entries plus the whole import. Rows this import already wrote share its updated_at and are
+    // excluded; an entry it overwrites is counted twice (old and new), which can only reject at
+    // the very margin, never overrun.
+    const CHUNK = 18;
+    const stmts = [];
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      const chunk = rows.slice(i, i + CHUNK);
+      const values = chunk.map(() => "(?,?,?,?,?)").join(",");
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO entries (context_id, name, value, size, updated_at)
+             SELECT column1, column2, column3, column4, column5 FROM (VALUES ${values})
+             WHERE EXISTS (SELECT 1 FROM contexts WHERE id = ? AND member_id = ?)
+               AND (SELECT COALESCE(SUM(e.size), 0) FROM entries e JOIN contexts c ON c.id = e.context_id
+                    WHERE c.member_id = ? AND NOT (e.context_id = ? AND e.updated_at = ?)) + ? <= ?
+             ON CONFLICT (context_id, name) DO UPDATE
+               SET value = excluded.value, size = excluded.size, updated_at = excluded.updated_at`
+          )
+          .bind(...chunk.flat(), context, member, member, context, now, total, LIMITS.QUOTA_BYTES)
+      );
+    }
+    const results = await db.batch(stmts);
+    const written = results.reduce((sum, r) => sum + (r.meta.changes || 0), 0);
+    if (written !== rows.length) {
+      throw (await owns(db, member, context)) ? new Fail(409, "quota_exceeded") : new Fail(404, "not_found");
+    }
+    return { imported: rows.length, named };
   },
 
   async "entry.delete"(env, b) {

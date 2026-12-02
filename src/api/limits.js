@@ -7,5 +7,8 @@ export const LIMITS = {
   CONTEXTS_PER_MEMBER: 10,
   PIN_FAILS_PER_HOUR: 10,         // per context
   RETENTION_DAYS: 30,             // after the member's last login
-  BODY_MAX_BYTES: 100 * 1024 + 4096,
+  IMPORT_MAX_BYTES: 100 * 1024,   // one uploaded file (counts toward the member's quota)
+  IMPORT_B64_MAX: 140 * 1024,     // the file as base64 in a context.import request
+  IMPORT_MAX_ENTRIES: 200,        // notes from one file
+  BODY_MAX_BYTES: 150 * 1024,     // one POST body (an import is base64: 4/3 the file plus the wrapper)
 };

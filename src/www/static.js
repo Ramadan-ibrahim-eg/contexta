@@ -3,6 +3,7 @@ import { COMMON } from "./common.js";
 import { FOOTER, PAGE_PATHS, infoPage } from "./pages.js";
 import { LOGO_BASE64 } from "./logo.js";
 import { OG_BASE64 } from "./ogimage.js";
+import { OG2_BASE64 } from "./ogimage2.js";
 import { PAGE } from "./page.js";
 import { SCRIPT } from "./script.js";
 import { SERVICE_WORKER } from "./serviceworker.js";
@@ -55,6 +56,7 @@ const FILES = {
   "/app.css": () => ({ body: STYLE, type: "text/css; charset=utf-8", cache: "public, max-age=300" }),
   "/logo.jpg": () => ({ body: bytes(LOGO_BASE64), type: "image/jpeg", cache: "public, max-age=3600" }),
   "/og.png": () => ({ body: bytes(OG_BASE64), type: PNG, cache: DAY }),
+  "/og-image.png": () => ({ body: bytes(OG2_BASE64), type: PNG, cache: DAY }),
   "/icon-512.png": () => ({ body: bytes(ICON_512), type: PNG, cache: DAY }),
   "/icon-192.png": () => ({ body: bytes(ICON_192), type: PNG, cache: DAY }),
   "/apple-touch-icon.png": () => ({ body: bytes(ICON_180), type: PNG, cache: DAY }),

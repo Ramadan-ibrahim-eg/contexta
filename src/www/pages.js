@@ -182,8 +182,16 @@ export function infoPage(slug, env, site, verifyTag) {
   <meta property="og:title" content="${p.title}">
   <meta property="og:description" content="${p.description}">
   <meta property="og:url" content="${site}/${slug}">
-  <meta property="og:image" content="${site}/icon-512.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="${site}/og-image.png">
+  <meta property="og:image:secure_url" content="${site}/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:alt" content="${p.title}">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${p.title}">
+  <meta name="twitter:description" content="${p.description}">
+  <meta name="twitter:image" content="${site}/og-image.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">

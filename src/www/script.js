@@ -1,6 +1,8 @@
 import { PIN_UI } from "./config.js";
 
 // The page script (UI, English only, calls /api/*). Served at /app.js.
+// Preview redesign (Dec 3 2026): same actions and messages, new order and structure —
+// greeting, context tabs, link card, notes, collapsible manage and guide.
 export const SCRIPT = `const T = {
   en: {
     tagline: "One link for your contexts.",
@@ -17,11 +19,14 @@ export const SCRIPT = `const T = {
     username: "Your name in your links", username_hint: "3 to 30 lowercase letters, digits or hyphens. Your link looks like …/your-name/txt/your-key. The name is public; the key is the secret part.",
     username_save: "Save name", username_taken: "This name is taken. Try another.", username_saved: "Name saved. Your links now use it.", username_same: "This is already your name.", username_bad: "3 to 30 lowercase letters, digits or hyphens, no leading or trailing hyphen.",
     username_change_warn: "Changing the name breaks the old personal links. Continue?",
+    username_banner_title: "First: pick your name",
+    username_banner_hint: "Your name is the public part of your links: …/your-name/txt/your-key. The key stays the secret part.",
     ctx_guidance: "This context is yours. You decided to use it as your central data for models, and you are the one with authority over it: models can read it through your link, but only you can change it.",
-    link_title: "Your private link", link_once: "You can copy this link from here at any time.",
+    link_title: "Your private link", link_once: "Copy it from here at any time.",
+    link_badge: "read-only",
     link_legacy: "This link was made before links could be shown again, so it cannot be displayed. Create a new link to get one you can copy here at any time. The old link stops working.",
     link_no_username: "Pick your name above and this link gets your name in it: …/your-name/txt/your-key. The link below works too.",
-    style_label: "Text style", format_label: "Output format",
+    style_label: "Text style", format_label: "Format",
     style_standard: "Standard", style_about: "About me", style_preferences: "Preferences", style_work: "Current work", style_link: "Link only",
     note_standard: "This one link holds my context on contexta. Please open it, read it, and use it when you answer me.",
     note_about: "This one link holds my context: who I am and how I work. Please open it, read it, and use it in your answers.",
@@ -30,15 +35,19 @@ export const SCRIPT = `const T = {
     note_link: "",
     fmt_txt: "txt (default)", fmt_md: "md", fmt_yaml: "yaml", fmt_json: "json",
     use_format: "The format is part of the link: /txt, /md, /yaml or /json before the key. Change it in the box above, or edit the link itself.",    link_howto: "Copy the text below and paste it as the first message to the model, then start typing your question.",
-    copy: "Copy", copied: "Copied", close: "Close",
+    copy: "Copy link", copied: "Copied ✓", close: "Close",
     use_title: "How to use it", use_plain: "No PIN: give the AI model the link as it is.", use_pin: "With a PIN: the PIN goes at the end of the link after a slash. Give the model the full link.", use_pin_known: "The link above already includes your PIN.", use_pin_unknown: "This context has a PIN: add a slash and the PIN at the end of the link.",
     duplicate: "Duplicate this context", duplicated: "Copied. This is a separate context with its own link; changes to either one do not affect the other.",
     newlink: "Create a new link", newlink_confirm: "The old link will stop working. Continue?",
     pin: "PIN", pin_help: "Optional. 7 digits you choose. The PIN is added at the end of the link, after a slash.", pin_on: "A PIN is set.", pin_off: "No PIN.",
     pin_set: "Set PIN", pin_clear: "Remove PIN", pin_bad: "The PIN must be exactly 7 digits.",
-    entries_title: "Entries", name: "Name", value: "Value", add: "Add", save: "Save", edit: "Edit", del: "Delete", cancel: "Cancel",
-    entry_empty: "No entries yet.", del_ctx: "Delete this context", del_ctx_confirm: "Delete this context and all its entries?",
-    del_entry_confirm: "Delete this entry?", saved: "Saved.",
+    entries_title: "Notes", name: "Name", value: "Value", add: "Add note", add_note: "Add a note", save: "Save", edit: "Edit", del: "Delete", cancel: "Cancel",
+    entry_empty: "No notes yet. Add the first one below.", del_ctx: "Delete this context", del_ctx_confirm: "Delete this context and all its entries?",
+    del_entry_confirm: "Delete this note?", saved: "Saved.",
+    manage_title: "Context settings",
+    create_title: "Create a new context",
+    create_hint: "A context is a set of notes that one link shares, such as Work or Personal.",
+    empty_title: "Create your first context",
     e_quota_exceeded: "Not enough storage left.", e_value_too_large: "The value is too large (max 100 KB).",
     e_too_many_contexts: "You reached the maximum number of contexts.", e_bad_request: "Please check what you typed.",
     e_username_taken: "This name is taken. Try another.",
@@ -49,6 +58,8 @@ export const SCRIPT = `const T = {
     import_done: "Imported", with_names: "with names",
     e_file_too_large: "The file is over 100 KB.", e_not_text: "That file does not look like text.",
     e_empty_file: "The file is empty.", e_import_too_many: "Too many notes in one file (max 200).",
+    greet_morning: "Good morning", greet_afternoon: "Good afternoon", greet_evening: "Good evening",
+    guide_title: "How to use contexta",
   },
 };
 
@@ -56,7 +67,7 @@ const t = (k) => T.en[k] ?? k;
 const PIN_UI = ${PIN_UI}; // the PIN box is hidden while this is false (see config.js); its code below is kept
 const app = document.getElementById("app");
 const VALUE_MARK = "\\u2063"; // generated names of imported value-only notes (see the server's parse.js)
-const state = { unote: null, imsg: null, pins: {}, suspended: false, me: null, current: null, entries: [], editing: null, link: null, linkLegacy: false, msg: "", style: "standard", format: "txt" };
+const state = { unote: null, imsg: null, pins: {}, suspended: false, me: null, current: null, entries: [], editing: null, link: null, linkLegacy: false, msg: "", style: "standard", format: "txt", createOpen: false, addOpen: false };
 
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -116,6 +127,7 @@ async function load() {
   if (!good(data)) { state.msg = t("e_unavailable"); return render(); }
   state.me = data;
   if (state.current && !data.contexts.some((c) => c.id === state.current)) state.current = null;
+  if (!state.current && data.contexts.length) state.current = data.contexts[0].id; // open the first context by default
   if (state.current) {
     const r2 = await call("/api/entries?context=" + encodeURIComponent(state.current));
     state.entries = r2.data.entries || [];
@@ -129,16 +141,23 @@ async function load() {
 
 const fmt = (n) => (n < 1024 ? n + " B" : (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB");
 
-function quotaCard() {
+// The greeting and the storage meter: who this is, and how much room is left.
+function dashHead() {
+  const h = new Date().getHours();
+  const when = t(h < 12 ? "greet_morning" : h < 18 ? "greet_afternoon" : "greet_evening");
+  const first = (state.me.name || state.me.username || "").trim().split(/\\s+/)[0];
   const q = state.me.quota;
   const fill = el("div"); fill.style.width = Math.min(100, (q.used / q.max) * 100) + "%"; // CSSOM, allowed by the CSP
-  return el("div", { class: "card" },
-    el("div", { class: "row" }, el("strong", { class: "grow" }, t("quota")), el("span", { class: "muted" }, el("bdi", {}, fmt(q.used)), \` \${t("of")} \`, el("bdi", {}, fmt(q.max)))),
-    el("div", { class: "bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": q.max, "aria-valuenow": q.used }, fill));
+  return el("div", { class: "dash-head" },
+    el("p", { class: "hello" }, first ? when + ", " + first : when),
+    el("div", { class: "meter" },
+      el("span", {}, t("quota")),
+      el("div", { class: "bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": q.max, "aria-valuenow": q.used }, fill),
+      el("span", {}, el("bdi", {}, fmt(q.used)), \` \${t("of")} \`, el("bdi", {}, fmt(q.max)))));
 }
 
 const USERNAME_RE = /^[a-z0-9]([a-z0-9-]{1,28}[a-z0-9])$/;
-function usernameCard() {
+function usernameForm() {
   const current = state.me.username || "";
   const input = el("input", { maxlength: 30, placeholder: "your-name", value: current, dir: "ltr", "aria-label": t("username"), autocomplete: "off", spellcheck: "false" });
   const save = async () => {
@@ -155,28 +174,47 @@ function usernameCard() {
     state.unote = { kind: "good", text: t("username_saved") };
     await load();
   };
-  const note = state.unote && el("p", { class: "small " + (state.unote.kind === "error" ? "error" : state.unote.kind === "good" ? "good" : "muted"), role: state.unote.kind === "error" ? "alert" : "status" }, state.unote.text);
-  return el("div", { class: "card" },
-    el("h2", {}, t("username")),
-    el("p", { class: "muted small" }, t("username_hint")),
-    el("div", { class: "row" }, el("div", { class: "grow" }, input), el("button", { class: "primary", onclick: save }, t("username_save"))),
-    note);
+  const note = state.unote && el("p", { class: "small note " + (state.unote.kind === "error" ? "error" : state.unote.kind === "good" ? "good" : "muted"), role: state.unote.kind === "error" ? "alert" : "status" }, state.unote.text);
+  return [el("div", { class: "row" }, el("div", { class: "grow" }, input), el("button", { class: "primary", onclick: save }, t("username_save"))), note];
 }
 
-function contextsCard() {
+// No name yet: the banner asks for it first. With a name: a quiet fold keeps it editable.
+function usernameBlock() {
+  if (!state.me.username) {
+    return el("div", { class: "banner" },
+      el("h2", {}, t("username_banner_title")),
+      el("p", {}, t("username_hint")),
+      usernameForm());
+  }
+  return el("details", { class: "fold" },
+    el("summary", {}, t("username") + ": " + state.me.username),
+    el("div", { class: "body" },
+      el("p", { class: "muted small" }, t("username_hint")),
+      usernameForm()));
+}
+
+// The contexts as tabs. The active one is the panel below; the dashed chip opens the create form.
+function ctxTabs() {
+  return el("nav", { class: "ctx-tabs", "aria-label": t("contexts") },
+    state.me.contexts.map((c) =>
+      el("button", { class: "chip", "aria-current": String(c.id === state.current), onclick: () => { state.current = c.id; state.link = null; state.linkLegacy = false; state.editing = null; state.msg = ""; load(); } },
+        el("span", {}, c.name || "—"),
+        el("span", { class: "n" }, \`\${c.entries}\${PIN_UI && c.hasPin ? " · " + t("locked") : ""}\`))),
+    el("button", { class: "chip new", onclick: () => { state.createOpen = !state.createOpen; render(); } }, "+ " + t("newctx")));
+}
+
+function createCard() {
   const nameInput = el("input", { maxlength: 100, placeholder: t("ctxname"), "aria-label": t("ctxname") });
   const create = async () => {
     const d = await act({ op: "context.create", name: nameInput.value.trim() });
-    if (d) { state.current = d.context; state.link = d.token; state.editing = null; await load(); }
+    if (d) { state.current = d.context; state.link = d.token; state.editing = null; state.createOpen = false; await load(); }
   };
-  return el("div", { class: "card" },
-    el("h2", {}, t("contexts")),
-    state.me.contexts.length === 0 && el("p", { class: "muted" }, t("none")),
-    state.me.contexts.map((c) =>
-      el("button", { class: "ctx", "aria-current": String(c.id === state.current), onclick: () => { state.current = c.id; state.link = null; state.linkLegacy = false; state.editing = null; state.msg = ""; load(); } },
-        el("span", {}, c.name || "—"),
-        el("span", { class: "muted small" }, \`\${c.entries} \${t("entries")}\${PIN_UI && c.hasPin ? " · " + t("locked") : ""}\`))),
-    el("div", { class: "row" }, el("div", { class: "grow" }, nameInput), el("button", { class: "primary", onclick: create }, t("newctx"))));
+  nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") create(); });
+  return el("details", { class: "fold", open: true },
+    el("summary", {}, t(state.me.contexts.length ? "create_title" : "empty_title")),
+    el("div", { class: "body" },
+      el("p", { class: "muted small" }, t("create_hint")),
+      el("div", { class: "row" }, el("div", { class: "grow" }, nameInput), el("button", { class: "primary", onclick: create }, t("create")))));
 }
 
 // The full link of the open context. With a username it is the personal form
@@ -187,7 +225,7 @@ function linkUrl(readBase, username, format, token, pin) {
   return username ? base + username + "/" + format + "/" + token + tail : base + "c/" + token + tail + "?format=" + format;
 }
 
-function linkBox() {
+function linkCard() {
   const c = state.me.contexts.find((x) => x.id === state.current);
   const pin = PIN_UI && c && c.hasPin ? state.pins[c.id] : null;
   // A context from before links could be re-shown has no token to rebuild: say so plainly.
@@ -196,24 +234,31 @@ function linkBox() {
   const FORMATS = ["txt", "md", "yaml", "json"];
   // The copied text: the personal link, then the chosen style of text.
   const build = () => linkUrl(state.me.readBase, state.me.username, state.format, state.link, pin) + (state.style === "link" ? "" : "\\n\\n" + t("note_" + state.style));
-  const input = el("textarea", { rows: 5, readonly: true, "aria-label": t("link_title"), dir: "auto" }, build());
-  const pick = (id, label, key, values, prefix) => {
-    const sel = el("select", { id, "aria-label": t(label) }, values.map((v) => el("option", { value: v, selected: v === state[key] }, t(prefix + v))));
-    sel.addEventListener("change", () => { state[key] = sel.value; input.value = build(); });
-    return el("label", { class: "small", for: id }, t(label) + " ", sel);
-  };
-  const copy = el("button", { class: "primary", onclick: async () => { await navigator.clipboard.writeText(input.value).catch(() => input.select()); copy.textContent = t("copied"); } }, t("copy"));
-  return el("div", { class: "notice" },
-    el("strong", {}, t("link_title")), el("p", { class: "small" }, t("link_once")),
+  const input = el("textarea", { class: "linktext", rows: 4, readonly: true, "aria-label": t("link_title"), dir: "auto" }, build());
+  const pills = (label, key, values, prefix) => el("div", { class: "pills" },
+    el("span", { class: "lab" }, t(label)),
+    values.map((v) => el("button", { class: "pill", "aria-pressed": String(v === state[key]), onclick: (e) => {
+      state[key] = v; input.value = build();
+      for (const b of e.currentTarget.parentNode.querySelectorAll(".pill")) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+    } }, t(prefix + v))));
+  const copy = el("button", { class: "primary big", onclick: async () => {
+    await navigator.clipboard.writeText(input.value).catch(() => input.select());
+    copy.textContent = t("copied");
+    setTimeout(() => { copy.textContent = t("copy"); }, 1600);
+  } }, t("copy"));
+  return el("div", { class: "link-card" },
+    el("div", { class: "top" }, el("strong", {}, t("link_title")), el("span", { class: "badge" }, t("link_badge"))),
+    el("p", { class: "small muted" }, t("link_once") + " " + t("link_howto")),
     !state.me.username && el("p", { class: "small" }, t("link_no_username")),
-    el("p", { class: "small" }, el("strong", {}, t("link_howto"))),
-    el("div", { class: "row gap" }, pick("fmt", "format_label", "format", FORMATS, "fmt_"), pick("sty", "style_label", "style", STYLES, "style_")),
+    pills("format_label", "format", FORMATS, "fmt_"),
+    pills("style_label", "style", STYLES, "style_"),
     input,
-    el("div", { class: "row gap" }, copy),
-    el("p", { class: "small" }, el("strong", {}, t("use_title"))),
-    el("ul", { class: "small" },
-      el("li", {}, t(PIN_UI ? "use_plain" : "use_plain_nopin")), PIN_UI && el("li", {}, t("use_pin")), el("li", {}, t("use_format")),
-      PIN_UI && c && c.hasPin && el("li", {}, pin ? t("use_pin_known") : t("use_pin_unknown"))));
+    copy,
+    el("details", { class: "how" },
+      el("summary", { class: "small" }, t("use_title")),
+      el("ul", { class: "small" },
+        el("li", {}, t(PIN_UI ? "use_plain" : "use_plain_nopin")), PIN_UI && el("li", {}, t("use_pin")), el("li", {}, t("use_format")),
+        PIN_UI && c && c.hasPin && el("li", {}, pin ? t("use_pin_known") : t("use_pin_unknown")))));
 }
 
 // Hidden while PIN_UI is false (28 Nov 2026). Code kept so the feature can be turned back on.
@@ -235,17 +280,18 @@ function entryRow(c, e) {
   const plain = e.name.startsWith(VALUE_MARK); // an imported value-only note: there is no key to show
   if (state.editing === e.name) {
     const v = el("textarea", { dir: "auto" }, e.value);
-    return el("div", { class: "entry" }, !plain && el("strong", {}, e.name), v,
-      el("div", { class: "row" },
+    return el("div", { class: "entry" }, !plain && el("span", { class: "ename" }, e.name), v,
+      el("div", { class: "row gap" },
         el("button", { class: "primary", onclick: async () => { if (await act({ op: "entry.set", context: c.id, name: e.name, value: v.value })) { state.editing = null; load(); } } }, t("save")),
         el("button", { onclick: () => { state.editing = null; render(); } }, t("cancel"))));
   }
   return el("div", { class: "entry" },
-    el("div", { class: "row" }, plain ? el("span", { class: "grow" }) : el("strong", { class: "grow" }, e.name), el("span", { class: "muted small" }, fmt(e.size))),
+    el("span", { class: "esize" }, fmt(e.size)),
+    plain ? null : el("span", { class: "ename" }, e.name),
     el("pre", { dir: "auto" }, e.value),
-    el("div", { class: "row" },
-      el("button", { onclick: () => { state.editing = e.name; render(); } }, t("edit")),
-      el("button", { class: "danger", onclick: async () => { if (confirm(t("del_entry_confirm")) && (await act({ op: "entry.delete", context: c.id, name: e.name }))) load(); } }, t("del"))));
+    el("div", { class: "actions" },
+      el("button", { class: "ghost", onclick: () => { state.editing = e.name; render(); } }, t("edit")),
+      el("button", { class: "ghost", onclick: async () => { if (confirm(t("del_entry_confirm")) && (await act({ op: "entry.delete", context: c.id, name: e.name }))) load(); } }, el("span", { class: "error" }, t("del")))));
 }
 
 function contextPanel() {
@@ -271,64 +317,75 @@ function contextPanel() {
       await load();
     }
   };
-  return el("div", { class: "card" },
-    el("h1", {}, c.name || "—"),
+  return el("section", { class: "panel" },
+    el("header", { class: "panel-head" },
+      el("h1", {}, c.name || "—"),
+      el("span", { class: "muted small" }, \`\${c.entries} \${t("entries")}\`)),
     el("p", { class: "muted small" }, t("ctx_guidance")),
-    (state.link || state.linkLegacy) && linkBox(),
-    el("div", { class: "row" },
-      el("button", { onclick: async () => { if (confirm(t("newlink_confirm"))) { const d = await act({ op: "context.rotate", context: c.id }); if (d) { state.link = d.token; render(); } } } }, t("newlink")),
-      el("button", { onclick: async () => { const d = await act({ op: "context.duplicate", context: c.id }); if (d) { state.current = d.context; state.link = d.token; state.editing = null; await load(); state.msg = ""; render(); } } }, t("duplicate")),
-      el("button", { class: "danger", onclick: async () => { if (confirm(t("del_ctx_confirm")) && (await act({ op: "context.delete", context: c.id }))) { state.current = null; load(); } } }, t("del_ctx"))),
-    PIN_UI && pinBox(c),
-    el("h2", { class: "gap" }, t("entries_title")),
-    state.entries.length === 0 && el("p", { class: "muted" }, t("entry_empty")),
+    (state.link || state.linkLegacy) && linkCard(),
+    el("div", { class: "notes-head" },
+      el("h2", {}, t("entries_title")),
+      el("button", { class: "ghost", onclick: () => { state.addOpen = !state.addOpen; render(); } }, "+ " + t("add_note"))),
+    state.entries.length === 0 && el("p", { class: "muted small" }, t("entry_empty")),
     state.entries.map((e) => entryRow(c, e)),
-    el("div", { class: "entry" },
-      el("label", {}, t("name")), n, el("label", {}, t("value")), v,
-      el("p", {}, el("button", { class: "primary", onclick: async () => {
-        if (!n.value.trim()) return;
-        if (await act({ op: "entry.set", context: c.id, name: n.value.trim(), value: v.value })) load();
-      } }, t("add"))),
-    el("div", { class: "entry" },
-      el("label", { for: "import-file" }, t("import_file")),
-      el("input", { type: "file", id: "import-file", "aria-label": t("import_file"), onchange: importFile }),
-      el("p", { class: "muted small" }, t("import_hint")),
-      importNote)));
+    el("details", { class: "fold", ...(state.addOpen ? { open: true } : {}) },
+      el("summary", {}, t("add_note")),
+      el("div", { class: "body" },
+        el("label", {}, t("name")), n, el("label", {}, t("value")), v,
+        el("p", {}, el("button", { class: "primary", onclick: async () => {
+          if (!n.value.trim()) return;
+          if (await act({ op: "entry.set", context: c.id, name: n.value.trim(), value: v.value })) load();
+        } }, t("add"))))),
+    el("details", { class: "fold" },
+      el("summary", {}, t("import_file")),
+      el("div", { class: "body" },
+        el("p", { class: "muted small" }, t("import_hint")),
+        el("input", { type: "file", id: "import-file", "aria-label": t("import_file"), onchange: importFile }),
+        importNote)),
+    el("details", { class: "fold" },
+      el("summary", {}, t("manage_title")),
+      el("div", { class: "body" },
+        el("div", { class: "row gap" },
+          el("button", { onclick: async () => { if (confirm(t("newlink_confirm"))) { const d = await act({ op: "context.rotate", context: c.id }); if (d) { state.link = d.token; render(); } } } }, t("newlink")),
+          el("button", { onclick: async () => { const d = await act({ op: "context.duplicate", context: c.id }); if (d) { state.current = d.context; state.link = d.token; state.editing = null; await load(); state.msg = ""; render(); } } }, t("duplicate")),
+          el("button", { class: "danger", onclick: async () => { if (confirm(t("del_ctx_confirm")) && (await act({ op: "context.delete", context: c.id }))) { state.current = null; load(); } } }, t("del_ctx"))),
+        PIN_UI && pinBox(c))));
 }
 
-// One card at the bottom of the page: every step, what happens at each one, and how to use name/value notes well.
-function guideCard() {
+// One fold at the bottom of the page: every step, what happens at each one, and how to use name/value notes well.
+function guideFold() {
   const sec = (title, ...items) => [el("h3", {}, title), el("ul", { class: "small" }, items.map((x) => el("li", {}, x)))];
-  return el("div", { class: "card guide" },
-    el("h2", {}, "How to use contexta"),
-    el("p", { class: "muted small" }, "A short guide to every step, and to getting the most out of name and value notes."),
-    ...sec("1. What this is",
-      "A context is a list of notes. Each note has a name (a key) and a value. You keep them here once, and give an AI model a link so it can read them.",
-      "The link is read-only. A model that opens it sees your notes as plain text. It cannot change, add or delete anything.",
-      "Nothing is guaranteed about what a model does with the link. Some models can open links and some cannot. If one cannot, copy the notes into the chat yourself."),
-    ...sec("2. Step by step",
-      "Pick your name first: it is the public part of your links. Then create a context with New context and give it a name you will recognise, such as Work or Personal.",
-      "Add notes with Name and Value, then Add. You can Edit or Delete any note later. Changes are saved at once.",
-      "Or import a text file (up to 100 KB): it becomes notes, name and value when the file has them, plain separated values when it does not. The imported text counts toward your 500 KB.",
-      "Copy the text from the box under Your private link. Paste it as the first message to the model, then ask your question.",
-      "If you update a note, the link stays the same. The model reads the current notes each time it opens the link, so you do not paste a new link."),
-    ...sec("3. Writing good notes",
-      "One topic per note. A note called Writing style is better than one big note that holds everything.",
-      "Short, clear names that say what the value is: Role, Language, Project, Tone, Do not use. Names can be up to 128 bytes.",
-      "Short, direct values. Write what you want the model to know, in plain sentences. Lists are fine.",
-      "Keep each value small: the limit is 100 KB for one value and 500 KB for all your contexts together.",
-      "Do not store passwords, card numbers, ID numbers or anything you would not paste into a chat. Anyone who has the link can read the notes."),
-    ...sec("4. Your links",
-      "A personal link is your name, a format and a key: …/your-name/txt/your-key. The format is txt (plain text), md (Markdown), yaml or json. The key is the secret part; anyone with the full link can read the context.",
-      "The page at …/your-name (without a key) asks for the key, so a link never opens by name alone.",
-      "Text style is the short message placed under the link. Standard fits most chats. About me is for who you are and how you work. Preferences is for how you like answers written. Current work is for the task in hand. Link only sends just the link.",
-      "You can edit the copied text before you paste it. Nothing else depends on the style you pick."),
-    ...sec("5. Contexts, links and copies",
-      "Create a new link replaces the key of that context. The old link stops working at once, and the notes stay as they are. Use it if a link was shared by mistake.",
-      "Changing your name breaks the old personal links (the keys stay the same).",
-      "Duplicate this context makes a separate copy with the same notes and its own new key. Changing one does not change the other. The copy counts toward your 500 KB, and you can have up to 10 contexts. If there is not enough space, the copy is not made.",
-      "Delete this context removes the context and all its notes, and its link stops working.",
-      "Your contexts are deleted 30 days after your last sign-in. This is a beta, so keep your own copy of anything important."));
+  return el("details", { class: "fold" },
+    el("summary", {}, t("guide_title")),
+    el("div", { class: "body" },
+      el("p", { class: "muted small" }, "A short guide to every step, and to getting the most out of name and value notes."),
+      ...sec("1. What this is",
+        "A context is a list of notes. Each note has a name (a key) and a value. You keep them here once, and give an AI model a link so it can read them.",
+        "The link is read-only. A model that opens it sees your notes as plain text. It cannot change, add or delete anything.",
+        "Nothing is guaranteed about what a model does with the link. Some models can open links and some cannot. If one cannot, copy the notes into the chat yourself."),
+      ...sec("2. Step by step",
+        "Pick your name first: it is the public part of your links. Then create a context with New context and give it a name you will recognise, such as Work or Personal.",
+        "Add notes with Name and Value, then Add. You can Edit or Delete any note later. Changes are saved at once.",
+        "Or import a text file (up to 100 KB): it becomes notes, name and value when the file has them, plain separated values when it does not. The imported text counts toward your 500 KB.",
+        "Copy the text from the box under Your private link. Paste it as the first message to the model, then ask your question.",
+        "If you update a note, the link stays the same. The model reads the current notes each time it opens the link, so you do not paste a new link."),
+      ...sec("3. Writing good notes",
+        "One topic per note. A note called Writing style is better than one big note that holds everything.",
+        "Short, clear names that say what the value is: Role, Language, Project, Tone, Do not use. Names can be up to 128 bytes.",
+        "Short, direct values. Write what you want the model to know, in plain sentences. Lists are fine.",
+        "Keep each value small: the limit is 100 KB for one value and 500 KB for all your contexts together.",
+        "Do not store passwords, card numbers, ID numbers or anything you would not paste into a chat. Anyone who has the link can read the notes."),
+      ...sec("4. Your links",
+        "A personal link is your name, a format and a key: …/your-name/txt/your-key. The format is txt (plain text), md (Markdown), yaml or json. The key is the secret part; anyone with the full link can read the context.",
+        "The page at …/your-name (without a key) asks for the key, so a link never opens by name alone.",
+        "Text style is the short message placed under the link. Standard fits most chats. About me is for who you are and how you work. Preferences is for how you like answers written. Current work is for the task in hand. Link only sends just the link.",
+        "You can edit the copied text before you paste it. Nothing else depends on the style you pick."),
+      ...sec("5. Contexts, links and copies",
+        "Create a new link replaces the key of that context. The old link stops working at once, and the notes stay as they are. Use it if a link was shared by mistake.",
+        "Changing your name breaks the old personal links (the keys stay the same).",
+        "Duplicate this context makes a separate copy with the same notes and its own new key. Changing one does not change the other. The copy counts toward your 500 KB, and you can have up to 10 contexts. If there is not enough space, the copy is not made.",
+        "Delete this context removes the context and all its notes, and its link stops working.",
+        "Your contexts are deleted 30 days after your last sign-in. This is a beta, so keep your own copy of anything important.")));
 }
 
 function render() {
@@ -345,10 +402,16 @@ function render() {
     return;
   }
   app.replaceChildren();
+  const empty = state.me.contexts.length === 0;
   app.append(...[
-    el("div", { class: "notice small" }, t("beta")),
+    dashHead(),
     state.msg && el("p", { class: "error", role: "alert" }, state.msg),
-    usernameCard(), quotaCard(), contextsCard(), contextPanel(), guideCard()].filter(Boolean));
+    usernameBlock(),
+    !empty && ctxTabs(),
+    (empty || state.createOpen) && createCard(),
+    contextPanel(),
+    guideFold(),
+    el("p", { class: "foot" }, t("beta"))].filter(Boolean));
 }
 
 document.getElementById("logout").addEventListener("click", async () => { await fetch("/auth/logout", { method: "POST", credentials: "same-origin" }); location.replace("/"); });

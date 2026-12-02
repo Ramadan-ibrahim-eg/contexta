@@ -87,17 +87,17 @@ export const PAGE = (app) => `<!doctype html>
   <meta property="og:title" content="contexta (beta): one link for your contexts">
   <meta property="og:description" content="Keep your context as short notes in one private place, and hand it to any AI model with a single read-only link.">
   <meta property="og:url" content="{{SITE}}/">
-  <meta property="og:image" content="{{SITE}}/og.png?v=3">
-  <meta property="og:image:secure_url" content="{{SITE}}/og.png?v=3">
+  <meta property="og:image" content="{{SITE}}/og-image.png">
+  <meta property="og:image:secure_url" content="{{SITE}}/og-image.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:alt" content="contexta: one link for your contexts">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="contexta (beta): one link for your contexts">
   <meta name="twitter:description" content="Keep your context as short notes in one private place, and hand it to any AI model with a single read-only link.">
-  <meta name="twitter:image" content="{{SITE}}/og.png?v=3">
+  <meta name="twitter:image" content="{{SITE}}/og-image.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">

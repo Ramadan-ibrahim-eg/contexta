@@ -50,6 +50,45 @@ const err = (status, code, asJson, url, dropLast) => {
     : reply(status, message + "\n", "text/plain; charset=utf-8");
 };
 
+
+// Link-preview bots (WhatsApp, Facebook, X, Telegram, Slack, Discord, LinkedIn) get a small branded
+// page with Open Graph tags instead of the notes: the notes are for the reader the owner chose,
+// and a preview must never reveal them. Nothing here depends on whether the link is valid.
+const UNFURLER_UA = /WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot|vkShare|Pinterestbot/i;
+
+function previewCard(origin, username, site) {
+  const title = username ? `${username} | a private context on contexta` : "A private context on contexta";
+  const desc = "Read-only notes the owner shares with an AI model through one link. contexta: one link for your contexts.";
+  return reply(
+    200,
+    `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title}</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="${desc}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="contexta">
+  <meta property="og:title" content="${title}">
+  <meta property="og:description" content="${desc}">
+  <meta property="og:url" content="${origin}/">
+  <meta property="og:image" content="${site}/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <p>${title}. ${desc}</p>
+</body>
+</html>
+`,
+    "text/html; charset=utf-8"
+  );
+}
+
 // Generated names of imported value-only notes (see parse.js): shown as bare values, never as keys.
 const VALUE_MARK = "\u2063";
 const isPlain = (r) => typeof r.name === "string" && r.name.startsWith(VALUE_MARK);
@@ -77,6 +116,16 @@ function keyPage(origin, username, format, site) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${username} | contexta</title>
   <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="A private context page on contexta. It opens with the key of one of its contexts.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="contexta">
+  <meta property="og:title" content="${username} | contexta">
+  <meta property="og:description" content="A private context page on contexta. It opens with the key of one of its contexts.">
+  <meta property="og:image" content="${site}/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta name="twitter:card" content="summary_large_image">
   <style>
     * { box-sizing: border-box; margin: 0; }
     body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f6f7f9; color: #16202c;
@@ -165,6 +214,12 @@ export async function handleRead(request, env, url) {
   const site = env.SITE_URL || "https://www.contexta.workers.dev";
   const segs = url.pathname.split("/").filter(Boolean);
   const now = Math.floor(Date.now() / 1000);
+
+  // A link-preview bot never reaches the notes: it gets the branded card and nothing else.
+  if (segs.length && UNFURLER_UA.test(request.headers.get("user-agent") || "")) {
+    const who = segs[0] !== "c" && USERNAME_RE.test((segs[0] || "").toLowerCase()) ? segs[0].toLowerCase() : null;
+    return previewCard(url.origin, who, site);
+  }
 
   // The original form: /c/<token>[/<7-digit PIN>][?format=..]
   if (segs[0] === "c") {

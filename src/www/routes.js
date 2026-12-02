@@ -57,7 +57,7 @@ export async function me(env, member, origin) {
   )
     .bind(member)
     .first();
-  const who = await env.DB.prepare("SELECT username FROM members WHERE id = ?1").bind(member).first();
+  const who = await env.DB.prepare("SELECT username, name FROM members WHERE id = ?1").bind(member).first();
   const rows = await env.DB.prepare(
     `SELECT c.id, c.name, c.pin IS NOT NULL AS has_pin,
             (SELECT COUNT(*) FROM entries e WHERE e.context_id = c.id) AS entries,
@@ -68,6 +68,7 @@ export async function me(env, member, origin) {
     .all();
   return json(200, {
     username: who ? who.username : null,
+    name: who ? who.name : null,
     quota: { used: used.n, max: LIMITS.QUOTA_BYTES },
     limits: LIMITS,
     readBase: env.READ_BASE_URL || `${origin}/c/`,

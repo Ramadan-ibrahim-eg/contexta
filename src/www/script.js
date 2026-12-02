@@ -15,7 +15,7 @@ export const SCRIPT = `const T = {
     quota: "Storage", of: "of", contexts: "Your contexts", newctx: "New context", ctxname: "Name (optional)",
     create: "Create", none: "No contexts yet. Create one to start.", entries: "entries", locked: "PIN",
     username: "Your name in your links", username_hint: "3 to 30 lowercase letters, digits or hyphens. Your link looks like …/your-name/txt/your-key. The name is public; the key is the secret part.",
-    username_save: "Save name", username_taken: "This name is taken. Try another.", username_bad: "3 to 30 lowercase letters, digits or hyphens, no leading or trailing hyphen.",
+    username_save: "Save name", username_taken: "This name is taken. Try another.", username_saved: "Name saved. Your links now use it.", username_same: "This is already your name.", username_bad: "3 to 30 lowercase letters, digits or hyphens, no leading or trailing hyphen.",
     username_change_warn: "Changing the name breaks the old personal links. Continue?",
     ctx_guidance: "This context is yours. You decided to use it as your central data for models, and you are the one with authority over it: models can read it through your link, but only you can change it.",
     link_title: "Your private link", link_once: "You can copy this link from here at any time.",
@@ -50,7 +50,7 @@ export const SCRIPT = `const T = {
 const t = (k) => T.en[k] ?? k;
 const PIN_UI = ${PIN_UI}; // the PIN box is hidden while this is false (see config.js); its code below is kept
 const app = document.getElementById("app");
-const state = { pins: {}, suspended: false, me: null, current: null, entries: [], editing: null, link: null, linkLegacy: false, msg: "", style: "standard", format: "txt" };
+const state = { unote: null, pins: {}, suspended: false, me: null, current: null, entries: [], editing: null, link: null, linkLegacy: false, msg: "", style: "standard", format: "txt" };
 
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -137,16 +137,24 @@ function usernameCard() {
   const input = el("input", { maxlength: 30, placeholder: "your-name", value: current, dir: "ltr", "aria-label": t("username"), autocomplete: "off", spellcheck: "false" });
   const save = async () => {
     const name = input.value.trim().toLowerCase();
-    if (name === current) return;
-    if (!USERNAME_RE.test(name)) { state.msg = t("username_bad"); return render(); }
+    // Every outcome shows a message right under the name box, so the member always knows what happened.
+    const say = (kind, text) => { state.unote = { kind, text }; render(); };
+    if (name === current) return say("info", t("username_same"));
+    if (!USERNAME_RE.test(name)) return say("error", t("username_bad"));
     if (current && !confirm(t("username_change_warn"))) return;
+    state.unote = null;
     const d = await act({ op: "member.username", username: name });
-    if (d) { state.me.username = d.username; await load(); }
+    if (!d) { const m = state.msg || t("e_unavailable"); state.msg = ""; return say("error", m); }
+    state.me.username = d.username;
+    state.unote = { kind: "good", text: t("username_saved") };
+    await load();
   };
+  const note = state.unote && el("p", { class: "small " + (state.unote.kind === "error" ? "error" : state.unote.kind === "good" ? "good" : "muted"), role: state.unote.kind === "error" ? "alert" : "status" }, state.unote.text);
   return el("div", { class: "card" },
     el("h2", {}, t("username")),
     el("p", { class: "muted small" }, t("username_hint")),
-    el("div", { class: "row" }, el("div", { class: "grow" }, input), el("button", { class: "primary", onclick: save }, t("username_save"))));
+    el("div", { class: "row" }, el("div", { class: "grow" }, input), el("button", { class: "primary", onclick: save }, t("username_save"))),
+    note);
 }
 
 function contextsCard() {

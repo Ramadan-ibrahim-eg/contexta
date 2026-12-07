@@ -1,5 +1,3 @@
-import { PIN_UI } from "./config.js";
-
 // The page (HTML). Served at /. No inline script or style: the CSP forbids them.
 //
 // Two bodies: the landing page for a visitor with no session (also what search engines and
@@ -38,7 +36,7 @@ const LANDING = `
       <h2>Made to be trusted</h2>
       <div class="grid">
         <div class="mini"><h3>Read-only</h3><p>A model can read your notes through the link. It cannot change, add or delete anything. Only you can.</p></div>
-        <div class="mini"><h3>Private by design</h3><p>Only a hash of each link is stored, so a lost link cannot be recovered from the database. Replace a link at any time and the old one dies.</p></div>
+        <div class="mini"><h3>Private by design</h3><p>Your link is not stored as text. The database holds only a hash, and the service rebuilds the link for you when you open your dashboard. Replace a link at any time and the old one dies.</p></div>
         <div class="mini"><h3>Yours</h3><p>No ads, no analytics, no tracking. Your contexts are deleted 30 days after your last sign-in.</p></div>
         <div class="mini"><h3>Open source</h3><p>The code is public on GitHub under the MIT license. Read it, check it, copy it.</p></div>
       </div>

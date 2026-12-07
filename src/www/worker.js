@@ -28,6 +28,7 @@ function sameOriginJson(request, origin) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.protocol === "http:") return new Response(null, { status: 301, headers: { location: url.href.replace(/^http:/, "https:"), "cache-control": "no-store" } });
     const now = Math.floor(Date.now() / 1000);
     const path = url.pathname;
     try {

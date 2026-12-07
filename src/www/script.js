@@ -1,8 +1,7 @@
 import { PIN_UI } from "./config.js";
 
 // The page script (UI, English only, calls /api/*). Served at /app.js.
-// Preview redesign (Dec 3 2026): same actions and messages, new order and structure —
-// greeting, context tabs, link card, notes, collapsible manage and guide.
+// Layout (redesigned Dec 3 2026): greeting, context tabs, link card, notes, collapsible manage and guide.
 export const SCRIPT = `const T = {
   en: {
     tagline: "One link for your contexts.",

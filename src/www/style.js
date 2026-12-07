@@ -1,5 +1,5 @@
-// The styles. Served at /app.css. Preview redesign (Dec 3 2026): the dashboard gets a clearer
-// order (greeting, contexts, link, notes, manage) and a warmer look, same brand and logo.
+// The styles. Served at /app.css. Dashboard order: greeting, contexts, link, notes, manage
+// (redesigned Dec 3 2026).
 const DARK = "--bg:#0d1219; --bg2:#0a0e14; --card:#161c26; --card2:#1b2330; --text:#e8ebef; --muted:#9aa6b4; --line:#28303d; --brand:#3b82f6; --brand-deep:#1f6feb; --onbrand:#ffffff; --link:#7ab2ff; --bad:#ff8f86; --ok:#6fcf8e; --field:#10151d; --note-bg:#3a3217; --note-line:#6b5a1f; --shadow:#00000066; --alt:#131922; --chip:#1d2940; --accent:#f0b429; color-scheme:dark;";
 
 export const STYLE = `:root { --link:#1f6feb; --field:#fff; --note-bg:#fff8e1; --note-line:#f0d98a; --shadow:#0b24408f; --alt:#eef1f6; --chip:#e3ecfb; --accent:#b97f06; color-scheme:light; --bg:#f4f6fa; --bg2:#e9eef7; --card:#fff; --card2:#f7f9fc; --text:#1c2026; --muted:#5d6672; --line:#dfe3e8; --brand:#1f6feb; --brand-deep:#1857c4; --onbrand:#fff; --bad:#c62828; --ok:#1b7f3b; }
@@ -110,7 +110,6 @@ details.fold .body li { margin-bottom:6px; }
 #theme { font-size:1.1rem; line-height:1; }
 .gap { margin-top:18px; }
 .empty { text-align:center; padding:30px 16px; color:var(--muted); }
-.empty .big-emoji { font-size:2.2rem; margin-bottom:8px; }
 
 /* landing page */
 .hero { text-align:center; padding:56px 16px 40px; }

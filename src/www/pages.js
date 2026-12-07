@@ -4,6 +4,7 @@
 import { PIN_UI } from "./config.js";
 
 const UPDATED = { en: "Last updated: 26 November 2026" };
+const PRIVACY_UPDATED = { en: "Last updated: 7 December 2026" };
 
 // Footer on every view (landing page, app and these pages).
 export const FOOTER = `<footer class="site-footer">
@@ -67,7 +68,7 @@ ${x.contact.en}`,
     title: "Privacy Policy | contexta (beta)",
     description: "What contexta stores, who can read it, and when it is deleted.",
     en: (x) => `<h1>Privacy Policy</h1>
-<p class="muted">${UPDATED.en}</p>
+<p class="muted">${PRIVACY_UPDATED.en}</p>
 <p>This policy describes what contexta (beta) stores and how it is used.</p>
 <h2>What is stored</h2>
 <ul>
@@ -82,7 +83,7 @@ ${x.contact.en}`,
 <h2>Who can read your data</h2>
 <ul>
 <li>Anyone who has the link of a context, and its PIN if one is set, can read all entries of that context. If you paste a link into an AI service, that service receives the entries, and its own policies apply to what it does with them.</li>
-<li>The link is shown once when you create it. Only its hash is stored, so it cannot be shown again. Creating a new link stops the old one from working.</li>
+<li>Only a hash of the link is stored, never the link itself. The service can rebuild your current link, so your dashboard shows it to you again at any time. Creating a new link stops the old one from working. A link made before the dashboard could show it again cannot be rebuilt; create a new link to get one you can copy.</li>
 <li>The PIN has 7 digits and is optional. After 10 wrong PINs for one context within an hour, that context is locked until the next hour.</li>
 <li>The person who runs the service can access the database that holds this data.</li>
 </ul>
